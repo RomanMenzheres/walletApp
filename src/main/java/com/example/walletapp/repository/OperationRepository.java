@@ -87,12 +87,11 @@ public interface OperationRepository extends JpaRepository<Operation, UUID> {
     Long findLastOperationNumberBefore(UUID walletId, OffsetDateTime to);
 
     @Query("""
-                SELECT o.operationNumber
+                SELECT MAX(o.operationNumber)
                 FROM Operation o
                 WHERE o.wallet.id = :walletId
                 AND o.processedAt <= :to
                 AND o.status = 'COMPLETED'
-                ORDER BY o.createdAt DESC
             """)
     Long findLastCompletedOperationNumberBefore(UUID walletId, OffsetDateTime to);
 
