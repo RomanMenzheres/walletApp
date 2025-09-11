@@ -8,7 +8,6 @@ import com.example.walletapp.model.Operation;
 import com.example.walletapp.model.Wallet;
 import com.example.walletapp.service.OperationService;
 import com.example.walletapp.service.WalletService;
-import com.example.walletapp.service.WalletSnapshotService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,8 +22,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.stream.IntStream;
-import java.util.stream.LongStream;
 
 @RestController
 @RequestMapping("/test")
@@ -33,7 +30,6 @@ public class ConcurrencyTestController {
 
     private final WalletService walletService;
     private final OperationService operationService;
-    private final WalletSnapshotService walletSnapshotService;
 
     @PostMapping("/concurrent-mixed-batch")
     public ResponseEntity<String> runConcurrentTest(
@@ -41,15 +37,13 @@ public class ConcurrencyTestController {
             @RequestParam UUID targetWalletId,
             @RequestParam(defaultValue = "200") int operationCount
     ) throws InterruptedException {
-
         Wallet wallet = walletService.getById(walletId);
         Wallet targetWallet = walletService.getById(targetWalletId);
-        long initialBalance = walletSnapshotService.getBalance(walletId);
+        long initialBalance = walletService.getBalance(wallet);
 
         ExecutorService executor = Executors.newFixedThreadPool(20);
         CountDownLatch latch = new CountDownLatch(operationCount);
 
-        // Collect operation IDs created concurrently
         List<UUID> operationIds = Collections.synchronizedList(new ArrayList<>());
 
         for (int i = 0; i < operationCount; i++) {
@@ -92,28 +86,32 @@ public class ConcurrencyTestController {
         latch.await();
         executor.shutdown();
 
-        // Wait a bit to let async processing complete (handleOperation)
-        Thread.sleep(2000);
+        Thread.sleep(operationCount * 30L);
 
-        // Fetch all operations created in this batch
         List<Operation> processedOps = operationService.findAllByIds(operationIds);
 
-        // Compute expected balance based on COMPLETED operations only
         long expectedBalance = initialBalance +
                 processedOps.stream()
                         .filter(op -> op.getStatus() == OperationStatus.COMPLETED)
                         .mapToLong(Operation::getAmount)
                         .sum();
 
-        // Count completed vs failed
         long completedCount = processedOps.stream()
-                .filter(op -> op.getStatus() == OperationStatus.COMPLETED)
+                .filter(op -> OperationStatus.COMPLETED.equals(op.getStatus()))
                 .count();
         long failedCount = processedOps.stream()
-                .filter(op -> op.getStatus() == OperationStatus.FAILED)
+                .filter(op -> OperationStatus.FAILED.equals(op.getStatus()))
                 .count();
+        long pendingCount = processedOps.size() - completedCount - failedCount;
+        long deposits = processedOps.stream()
+                .filter(op -> OperationType.DEPOSIT.equals(op.getType()))
+                .count();
+        long withdraws = processedOps.stream()
+                .filter(op -> OperationType.WITHDRAW.equals(op.getType()))
+                .count();
+        long transfers = processedOps.size() - deposits - withdraws;
 
-        long finalBalance = walletSnapshotService.getBalance(walletId);
+        long finalBalance = walletService.getBalance(wallet);
 
         String report = """
             Initial Balance: %d
@@ -122,6 +120,10 @@ public class ConcurrencyTestController {
             Total Operations Created: %d
             Completed Operations: %d
             Failed Operations: %d
+            Pending Operations: %d
+            Deposit Operations: %d
+            Withdraw Operations: %d
+            Transfer Operations: %d
             Consistency Check: %s
             """.formatted(
                 initialBalance,
@@ -130,6 +132,10 @@ public class ConcurrencyTestController {
                 operationCount,
                 completedCount,
                 failedCount,
+                pendingCount,
+                deposits,
+                withdraws,
+                transfers,
                 (finalBalance == expectedBalance) ? "OK" : "FAIL"
         );
 

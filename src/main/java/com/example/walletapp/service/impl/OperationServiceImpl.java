@@ -1,9 +1,9 @@
 package com.example.walletapp.service.impl;
 
+import com.example.walletapp.dto.OperationCreatedEvent;
 import com.example.walletapp.dto.operation.request.CreateOperationRequestDto;
 import com.example.walletapp.dto.operation.response.OperationResponseDto;
 import com.example.walletapp.dto.operation.response.OperationShortDto;
-import com.example.walletapp.event.OperationPublisher;
 import com.example.walletapp.exception.TransferException;
 import com.example.walletapp.mapper.OperationMapper;
 import com.example.walletapp.model.Enum.OperationStatus;
@@ -15,9 +15,11 @@ import com.example.walletapp.security.service.AuthenticationService;
 import com.example.walletapp.service.OperationService;
 import com.example.walletapp.service.WalletService;
 import jakarta.persistence.EntityNotFoundException;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -26,7 +28,7 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class OperationServiceImpl implements OperationService {
-    private final OperationPublisher publisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final OperationRepository operationRepository;
     private final WalletService walletService;
     private final OperationMapper operationMapper;
@@ -63,6 +65,7 @@ public class OperationServiceImpl implements OperationService {
                 .counterparty(counterparty)
                 .amount(!OperationType.DEPOSIT.equals(type) ? -requestDto.amount() : requestDto.amount())
                 .type(type)
+                .operationNumber(operationRepository.getNextOperationNumber())
                 .status(OperationStatus.PENDING)
                 .idempotencyKey(idempotencyKey)
                 .createdAt(OffsetDateTime.now())
@@ -70,7 +73,7 @@ public class OperationServiceImpl implements OperationService {
 
         Operation savedOperation = operationRepository.save(operation);
 
-        publisher.publish(savedOperation);
+        applicationEventPublisher.publishEvent(new OperationCreatedEvent(savedOperation.getId()));
 
         return operationMapper.toResponseDto(savedOperation);
     }
@@ -83,8 +86,8 @@ public class OperationServiceImpl implements OperationService {
     }
 
     @Override
-    public Operation findByIdWithWalletAndSnapshot(UUID operationId) {
-        return operationRepository.findByIdWithWalletAndSnapshot(operationId)
+    public Operation findByIdWithWallet(UUID operationId) {
+        return operationRepository.findByIdWithWallet(operationId)
                 .orElseThrow(() -> new EntityNotFoundException("Operation not found!"));
     }
 
@@ -115,8 +118,10 @@ public class OperationServiceImpl implements OperationService {
             to = temp;
         }
 
-        return operationRepository.findAllOperationsByWalletStartingFromAndEndingTo(
-                wallet, from, to)
+        Long fromNumber = operationRepository.findFirstOperationNumberAfter(walletId, from);
+        Long toNumber = operationRepository.findLastOperationNumberBefore(walletId, to);
+
+        return operationRepository.findAllOperationsByWalletBetweenNumbers(wallet, fromNumber, toNumber)
                 .stream()
                 .map(operationMapper::toShortDto)
                 .toList();

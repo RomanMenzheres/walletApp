@@ -15,6 +15,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import java.util.ArrayList;
 import java.util.List;
 
 @Getter
@@ -30,8 +31,8 @@ public class Wallet extends SoftDeletableEntity {
     private User user;
 
     @OneToMany(mappedBy = "wallet", fetch = FetchType.LAZY)
-    @OrderBy("createdAt ASC")
-    private List<Operation> operations;
+    @OrderBy("createdAt DESC")
+    private List<Operation> operations = new ArrayList<>();
 
     @OneToOne(mappedBy = "wallet", cascade = CascadeType.ALL)
     private WalletSnapshot snapshot;

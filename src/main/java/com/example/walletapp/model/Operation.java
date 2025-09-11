@@ -7,8 +7,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -38,6 +41,8 @@ public class Operation extends AbstractEntity {
     private OperationType type;
     @Enumerated(EnumType.STRING)
     private OperationStatus status = OperationStatus.PENDING;
+    @Column(nullable = false, unique = true)
+    private Long operationNumber;
     private OffsetDateTime processedAt;
     @Column(unique = true)
     private String idempotencyKey;

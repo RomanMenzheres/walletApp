@@ -2,16 +2,18 @@ package com.example.walletapp.controller;
 
 import com.example.walletapp.dto.wallet.response.WalletResponseDto;
 import com.example.walletapp.dto.wallet.response.WalletShortResponseDto;
-import com.example.walletapp.security.service.AuthenticationService;
 import com.example.walletapp.service.WalletService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,4 +46,13 @@ public class WalletController {
     public void deleteWallet(@PathVariable UUID walletId) {
         walletService.deleteById(walletId);
     }
+
+    @GetMapping("/{walletId}/balance")
+    @PreAuthorize("@walletServiceImpl.hasAccessToWallet(#walletId)")
+    public WalletResponseDto getBalance(@PathVariable UUID walletId,
+                           @RequestParam
+                           @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime date) {
+        return walletService.getWalletWithBalanceAtDate(walletId, date);
+    }
+
 }

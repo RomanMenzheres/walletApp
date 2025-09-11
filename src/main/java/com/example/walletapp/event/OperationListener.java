@@ -4,9 +4,9 @@ import com.example.walletapp.config.RabbitConfig;
 import com.example.walletapp.model.Enum.OperationStatus;
 import com.example.walletapp.model.Enum.OperationType;
 import com.example.walletapp.model.Operation;
-import com.example.walletapp.model.WalletSnapshot;
+import com.example.walletapp.model.Wallet;
 import com.example.walletapp.service.OperationService;
-import com.example.walletapp.service.WalletSnapshotService;
+import com.example.walletapp.service.WalletService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.rabbit.annotation.RabbitHandler;
@@ -20,36 +20,36 @@ import java.util.UUID;
 @RabbitListener(queues = RabbitConfig.QUEUE)
 public class OperationListener {
     private final OperationService operationService;
-    private final WalletSnapshotService walletSnapshotService;
+    private final WalletService walletService;
 
     @Transactional
     @RabbitHandler
     public void handleOperation(UUID operationId) {
-        Operation operation = operationService.findByIdWithWalletAndSnapshot(operationId);
+        Operation operation = operationService.findByIdWithWallet(operationId);
 
         if (operation.getStatus() != OperationStatus.PENDING) return;
 
-        WalletSnapshot sourceSnapshot = operation.getWallet().getSnapshot();
-        long sourceBalance = walletSnapshotService.getBalance(sourceSnapshot.getId());
+        Wallet sourceWallet = operation.getWallet();
+        long sourceBalance = walletService.getBalance(sourceWallet);
 
-        WalletSnapshot targetSnapshot = null;
+        Wallet targetWallet = null;
         long targetBalance = 0;
 
         if (OperationType.TRANSFER.equals(operation.getType()) && operation.getCounterparty() != null) {
-            targetSnapshot = operation.getCounterparty().getSnapshot();
-            targetBalance = walletSnapshotService.getBalance(targetSnapshot.getId());
+            targetWallet = operation.getCounterparty();
+            targetBalance = walletService.getBalance(targetWallet);
         }
 
         boolean canProcess = sourceBalance + operation.getAmount() >= 0 &&
-                (targetSnapshot == null || targetBalance - operation.getAmount() >= 0);
+                (targetWallet == null || targetBalance - operation.getAmount() >= 0);
 
         operation.setStatus(canProcess ? OperationStatus.COMPLETED : OperationStatus.FAILED);
         operation.setProcessedAt(OffsetDateTime.now());
         operationService.save(operation);
 
-        walletSnapshotService.maybeUpdateSnapshot(sourceSnapshot.getId());
-        if (targetSnapshot != null) {
-            walletSnapshotService.maybeUpdateSnapshot(targetSnapshot.getId());
+        walletService.maybeCreateSnapshot(sourceWallet);
+        if (targetWallet != null && canProcess) {
+            walletService.maybeCreateSnapshot(targetWallet);
         }
     }
 }

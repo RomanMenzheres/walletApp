@@ -13,10 +13,9 @@ public interface OperationService {
 
     OperationResponseDto getByIdWithWalletAndUser(UUID operationId);
 
-    Operation findByIdWithWalletAndSnapshot(UUID fromString);
+    Operation findByIdWithWallet(UUID fromString);
 
     Operation save(Operation operation);
-
 
     List<OperationShortDto> findAllOperationsByWalletIdStartingFromAndEndingTo(UUID walletId, OffsetDateTime from, OffsetDateTime to);
 

@@ -1,5 +1,6 @@
 package com.example.walletapp.model;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
@@ -11,7 +12,6 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import java.time.OffsetDateTime;
 
 @Entity
 @Getter
@@ -26,5 +26,6 @@ public class WalletSnapshot extends AbstractEntity {
     @JoinColumn(name = "wallet_id")
     private Wallet wallet;
     private long balance;
-    private OffsetDateTime lastOperationTimestamp;
+    @Column(name = "last_operation_number")
+    private Long lastOperationNumber;
 }

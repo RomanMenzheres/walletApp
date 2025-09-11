@@ -13,7 +13,7 @@ import java.util.UUID;
 
 @Repository
 public interface WalletRepository extends JpaRepository<Wallet, UUID> {
-    List<Wallet> findByUser(User user);
+    List<Wallet> findByUserAndDeletedAtNull(User user);
 
     @Modifying
     @Query("""
@@ -37,4 +37,12 @@ public interface WalletRepository extends JpaRepository<Wallet, UUID> {
                 AND w.user = :user
             """)
     boolean existsByIdAndUser(UUID walletId, User user);
+
+    @Query("""
+            SELECT w
+            FROM Wallet w
+            JOIN FETCH w.snapshot s
+            WHERE w.id = :walletId
+            """)
+    Optional<Wallet> findByIdWithSnapshot(UUID walletId);
 }
